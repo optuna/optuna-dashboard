@@ -89,10 +89,9 @@ def get_param_importance_from_trials_cache(
             _, union_search_space, _, _ = get_cached_extra_study_property(
                 inmemory_cache, study_id, trials
             )
-            importance_value = 1 / len(union_search_space)
-            importance = {
-                param_name: importance_value for param_name, distribution in union_search_space
-            }
+            if union_search_space:
+                importance_value = 1 / len(union_search_space)
+                importance = {param_name: importance_value for param_name, _ in union_search_space}
         converted = convert_to_importance_type(importance, trials)
         param_importance_cache[cache_key] = (n_completed_trials, converted)
     return converted

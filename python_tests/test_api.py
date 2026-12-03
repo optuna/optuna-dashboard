@@ -30,6 +30,20 @@ def objective(trial: optuna.trial.Trial) -> float:
     return x
 
 
+@pytest.mark.parametrize("directions", [["minimize"], ["minimize", "maximize"]])
+def test_get_parameter_importances_without_parameters(directions: list[str]) -> None:
+    storage = optuna.storages.InMemoryStorage()
+    study = optuna.create_study(storage=storage, directions=directions)
+    for value in (1.0, 2.0, 3.0):
+        study.add_trial(optuna.trial.create_trial(values=[value] * len(directions)))
+
+    app = create_app(storage)
+    status, _, body = send_request(app, f"/api/studies/{study._study_id}/param_importances", "GET")
+
+    assert status == 200
+    assert json.loads(body) == {"param_importances": [[] for _ in directions]}
+
+
 class APITestCase(TestCase):
     def test_get_study_summaries(self) -> None:
         storage = optuna.storages.InMemoryStorage()
