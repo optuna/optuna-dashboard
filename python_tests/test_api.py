@@ -30,8 +30,11 @@ def objective(trial: optuna.trial.Trial) -> float:
     return x
 
 
-@pytest.mark.parametrize("directions", [["minimize"], ["minimize", "maximize"]])
-def test_get_parameter_importances_without_parameters(directions: list[str]) -> None:
+@pytest.mark.parametrize(
+    "directions",
+    [[StudyDirection.MINIMIZE], [StudyDirection.MINIMIZE, StudyDirection.MAXIMIZE]],
+)
+def test_get_parameter_importances_without_parameters(directions: list[StudyDirection]) -> None:
     storage = optuna.storages.InMemoryStorage()
     study = optuna.create_study(storage=storage, directions=directions)
     for value in (1.0, 2.0, 3.0):
