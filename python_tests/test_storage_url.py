@@ -1,6 +1,8 @@
 from __future__ import annotations
 
+from pathlib import Path
 import tempfile
+from unittest import mock
 from unittest import TestCase
 import warnings
 
@@ -60,6 +62,19 @@ class GetStorageTestCase(TestCase):
             storage = get_storage(file.name, storage_class="JournalFileStorage")
             assert isinstance(storage, JournalStorage)
             self.assertIsInstance(storage._backend, JournalFileBackend)
+
+    def test_get_journal_file_storage_with_redis_prefix(self) -> None:
+        with tempfile.NamedTemporaryFile(dir=".", prefix="redis-trials-") as file:
+            storage = get_storage(Path(file.name).name)
+            self.assertIsInstance(storage, JournalStorage)
+
+    def test_guess_redis_urls(self) -> None:
+        for url in ("redis://localhost:6379", "rediss://localhost:6379"):
+            with self.subTest(url=url), mock.patch(
+                "optuna_dashboard._storage_url.get_journal_redis_storage"
+            ) as redis_backend:
+                self.assertIs(get_storage(url), redis_backend.return_value)
+                redis_backend.assert_called_once_with(url)
 
     def test_get_journal_file_storage_invalid(self) -> None:
         with tempfile.NamedTemporaryFile() as file:
