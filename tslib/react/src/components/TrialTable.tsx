@@ -118,9 +118,9 @@ export const TrialTable: FC<{
             const param_external_value = row.params.find(
               (p) => p.name === s.name
             )?.param_external_value
-            return param_external_value === undefined
-              ? null
-              : param_external_value
+            return sortable
+              ? param_external_value
+              : param_external_value ?? null
           },
           {
             id: `params_${JSON.stringify(s)}`,
@@ -157,12 +157,7 @@ export const TrialTable: FC<{
     for (const attr_spec of study.union_user_attrs) {
       columns.push(
         columnHelper.accessor(
-          (row) => {
-            const value = row.user_attrs.find(
-              (a) => a.key === attr_spec.key
-            )?.value
-            return value === undefined ? null : value
-          },
+          (row) => row.user_attrs.find((a) => a.key === attr_spec.key)?.value,
           {
             id: `user_attrs_${attr_spec.key}`,
             header: `UserAttribute ${attr_spec.key}`,
