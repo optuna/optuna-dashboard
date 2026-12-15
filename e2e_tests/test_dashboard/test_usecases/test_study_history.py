@@ -1,5 +1,5 @@
 import optuna
-from playwright.sync_api import Page
+from playwright.sync_api import Page, expect
 import pytest
 
 from ...test_server import make_test_server
@@ -64,3 +64,42 @@ def test_history_xaxis_click(
     title = element.text_content()
     assert title is not None
     assert study_name in title
+
+
+def test_history_toggles_are_kept_per_study_when_switching_tabs(
+    page: Page, request: pytest.FixtureRequest
+) -> None:
+    storage = optuna.storages.InMemoryStorage()
+    study_ids = []
+    for name in ("one", "two"):
+        study = optuna.create_study(study_name=name, storage=storage)
+        study.add_trial(optuna.trial.create_trial(value=2, intermediate_values={0: 3}))
+        study.add_trial(
+            optuna.trial.create_trial(
+                state=optuna.trial.TrialState.PRUNED, intermediate_values={0: 4}
+            )
+        )
+        study_ids.append(study._study_id)
+
+    server_url = make_test_server(request, storage)
+    page.goto(f"{server_url}/studies/{study_ids[0]}")
+    log = page.get_by_label("Log y scale")
+    pruned = page.get_by_label("Include PRUNED trials")
+    expect(pruned).to_be_enabled()
+    log.check()
+    pruned.uncheck()
+
+    page.locator(f'a[href$="/studies/{study_ids[0]}/analytics"]').click()
+    page.go_back()
+    expect(log).to_be_checked()
+    expect(pruned).not_to_be_checked()
+    page.go_forward()
+    page.locator(f'a[href$="/studies/{study_ids[0]}"]').click()
+    expect(log).to_be_checked()
+    expect(pruned).not_to_be_checked()
+
+    page.get_by_title("Return to the top page").click()
+    page.locator(f'a[href$="/studies/{study_ids[1]}"]').click()
+    expect(pruned).to_be_enabled()
+    expect(log).not_to_be_checked()
+    expect(pruned).to_be_checked()
