@@ -88,7 +88,7 @@ def register_artifact_route(
         headers = {"Content-Type": artifact_dict["mimetype"]}
         encoding = artifact_dict.get("encoding")
         if encoding:
-            headers["Content-Encodings"] = encoding
+            headers["Content-Encoding"] = encoding
 
         # CORS Headers
         headers["Access-Control-Allow-Origin"] = "*"
@@ -112,7 +112,7 @@ def register_artifact_route(
         headers = {"Content-Type": artifact_dict["mimetype"]}
         encoding = artifact_dict.get("encoding")
         if encoding:
-            headers["Content-Encodings"] = encoding
+            headers["Content-Encoding"] = encoding
 
         # CORS Headers
         headers["Access-Control-Allow-Origin"] = "*"
