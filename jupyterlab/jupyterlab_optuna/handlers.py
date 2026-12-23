@@ -7,6 +7,7 @@ import threading
 from typing import TYPE_CHECKING
 
 from jupyter_server.base.handlers import APIHandler
+from jupyter_server.base.handlers import JupyterHandler
 from jupyter_server.utils import url_path_join
 from optuna_dashboard.artifact._backend_to_store import to_artifact_store
 import tornado
@@ -21,7 +22,6 @@ except ImportError:
 
 from optuna_dashboard import wsgi
 from optuna_dashboard._app import JupyterLabExtensionContext
-from tornado.web import FallbackHandler
 from tornado.wsgi import WSGIContainer
 
 
@@ -92,6 +92,22 @@ class InitializedStateHandler(APIHandler):
         )
 
 
+class DashboardHandler(JupyterHandler):
+    """Serve the dashboard to users who are logged in to the Jupyter server."""
+
+    def initialize(self, fallback):
+        self.fallback = fallback
+
+    @tornado.web.authenticated
+    def _serve(self, path):
+        self.fallback(self.request)
+        # The fallback has written the response to the connection.
+        self._finished = True
+        self.on_finish()
+
+    get = head = post = put = patch = delete = _serve
+
+
 def dashboard_app(env, start_response):
     # Set Content-Type
     if "/api/" in env["PATH_INFO"]:
@@ -123,6 +139,6 @@ def setup_handlers(web_app):
 
     route_pattern = url_path_join(base_url, API_NAMESPACE, r"(.*)")
     handlers = [
-        (route_pattern, FallbackHandler, dict(fallback=WSGIContainer(dashboard_app))),
+        (route_pattern, DashboardHandler, dict(fallback=WSGIContainer(dashboard_app))),
     ]
     web_app.add_handlers(host_pattern, handlers)
