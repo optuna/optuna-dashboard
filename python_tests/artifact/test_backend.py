@@ -203,6 +203,42 @@ def test_successful_trial_artifact_retrieval() -> None:
         assert body == b"dummy_content"
 
 
+@pytest.mark.skipif(
+    version.parse(optuna.__version__) < version.parse("3.4.0"),
+    reason="upload_artiract needs storage",
+)
+@pytest.mark.parametrize("target", ["study", "trial"])
+@pytest.mark.parametrize(
+    "mimetype", ["text/html", "image/svg+xml", "application/xhtml+xml", "image/png"]
+)
+def test_artifact_response_is_sandboxed(target: str, mimetype: str) -> None:
+    storage = optuna.storages.InMemoryStorage()
+    study = optuna.create_study(storage=storage)
+    trial = study.ask()
+    with tempfile.TemporaryDirectory() as tmpdir:
+        artifact_store = FileSystemArtifactStore(tmpdir)
+        with tempfile.NamedTemporaryFile() as f:
+            f.write(b"dummy_content")
+            f.flush()
+            artifact_id = upload_artifact(
+                study_or_trial=study if target == "study" else trial,
+                file_path=f.name,
+                artifact_store=artifact_store,
+                mimetype=mimetype,
+            )
+        path = f"/artifacts/{study._study_id}/"
+        if target == "trial":
+            path += f"{trial._trial_id}/"
+        app = create_app(storage, artifact_store)
+        status, response_headers, _ = send_request(app, path + artifact_id, "GET")
+
+    assert status == 200
+    headers = dict(response_headers)
+    assert headers["Content-Type"] == mimetype
+    assert headers["Content-Security-Policy"] == "sandbox"
+    assert headers["X-Content-Type-Options"] == "nosniff"
+
+
 DUMMY_DATA_URL = (
     f"data:text/plain; charset=utf-8,{base64.b64encode(b'dummy_content').decode('utf-8')}"
 )
