@@ -101,7 +101,7 @@ class DashboardHandler(JupyterHandler):
     @tornado.web.authenticated
     def _serve(self, path):
         self.fallback(self.request)
-        # The fallback has written the response to the connection.
+        # The fallback writes the response, as in tornado's FallbackHandler.
         self._finished = True
         self.on_finish()
 
