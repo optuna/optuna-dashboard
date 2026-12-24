@@ -21,7 +21,6 @@ except ImportError:
 
 from optuna_dashboard import wsgi
 from optuna_dashboard._app import JupyterLabExtensionContext
-from tornado.web import FallbackHandler
 from tornado.wsgi import WSGIContainer
 
 
@@ -92,6 +91,48 @@ class InitializedStateHandler(APIHandler):
         )
 
 
+class DashboardHandler(APIHandler):
+    """Delegate authenticated requests to the Optuna Dashboard WSGI application.
+
+    ``tornado.web.FallbackHandler`` must not be used here because it responds in ``prepare()``
+    without going through the authentication and the Host header check of Jupyter Server.
+    """
+
+    def initialize(self, fallback):
+        self._fallback = fallback
+
+    def _delegate(self):
+        # The WSGI container writes the response directly to the connection, so mark this
+        # handler as finished in the same way as ``tornado.web.FallbackHandler``.
+        self._fallback(self.request)
+        self._finished = True
+        self.on_finish()
+
+    @tornado.web.authenticated
+    def head(self, *args):
+        self._delegate()
+
+    @tornado.web.authenticated
+    def get(self, *args):
+        self._delegate()
+
+    @tornado.web.authenticated
+    def post(self, *args):
+        self._delegate()
+
+    @tornado.web.authenticated
+    def put(self, *args):
+        self._delegate()
+
+    @tornado.web.authenticated
+    def patch(self, *args):
+        self._delegate()
+
+    @tornado.web.authenticated
+    def delete(self, *args):
+        self._delegate()
+
+
 def dashboard_app(env, start_response):
     # Set Content-Type
     if "/api/" in env["PATH_INFO"]:
@@ -123,6 +164,6 @@ def setup_handlers(web_app):
 
     route_pattern = url_path_join(base_url, API_NAMESPACE, r"(.*)")
     handlers = [
-        (route_pattern, FallbackHandler, dict(fallback=WSGIContainer(dashboard_app))),
+        (route_pattern, DashboardHandler, dict(fallback=WSGIContainer(dashboard_app))),
     ]
     web_app.add_handlers(host_pattern, handlers)
