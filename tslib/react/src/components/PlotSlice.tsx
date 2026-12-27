@@ -1,18 +1,21 @@
 import {
   FormControl,
+  FormControlLabel,
   FormLabel,
   Grid,
   MenuItem,
   Select,
   SelectChangeEvent,
+  Slider,
   Switch,
   Typography,
   useTheme,
 } from "@mui/material"
 import * as Optuna from "@optuna/types"
 import * as plotly from "plotly.js-dist-min"
-import { FC, useEffect, useState } from "react"
+import { FC, useEffect, useMemo, useState } from "react"
 import { useGraphComponentState } from "../hooks/useGraphComponentState"
+import { getParameterDistribution } from "../utils/parameterDistribution"
 import { useMergedUnionSearchSpace } from "../utils/searchSpace"
 import {
   Target,
@@ -32,6 +35,25 @@ const isLogScale = (s: Optuna.SearchSpaceItem): boolean => {
 
 const domId = "plot-slice"
 
+// Keep drag feedback local. Only recompute the distributions on release.
+const TopPercentSlider: FC<{
+  percent: number
+  onCommit: (percent: number) => void
+}> = ({ percent, onCommit }) => {
+  const [value, setValue] = useState(percent)
+  return (
+    <Slider
+      aria-label="Top percentage"
+      min={1}
+      max={100}
+      value={value}
+      valueLabelDisplay="auto"
+      onChange={(_, next) => setValue(next as number)}
+      onChangeCommitted={(_, next) => onCommit(next as number)}
+    />
+  )
+}
+
 export const PlotSlice: FC<{
   study: Optuna.Study | null
   colorTheme?: Partial<Plotly.Template>
@@ -50,6 +72,19 @@ export const PlotSlice: FC<{
     useParamTargets(searchSpace)
   const [logYScale, setLogYScale] = useState(false)
   const [filterPrunedTrials, setFilterPrunedTrials] = useState(false)
+  const [showDistribution, setShowDistribution] = useState(false)
+  const [topPercent, setTopPercent] = useState(20)
+  const objectiveId = selectedObjective.getObjectiveId()
+  const paramSpace = searchSpace.find(
+    (s) => s.name === selectedParamTarget?.key
+  )
+  const distribution = useMemo(
+    () =>
+      showDistribution && study && objectiveId !== null && paramSpace
+        ? getParameterDistribution(study, objectiveId, paramSpace, topPercent)
+        : null,
+    [showDistribution, study, objectiveId, paramSpace, topPercent]
+  )
 
   const trials = useFilteredTrials(
     study,
@@ -62,11 +97,33 @@ export const PlotSlice: FC<{
   // biome-ignore lint/correctness/useExhaustiveDependencies: <explanation>
   useEffect(() => {
     if (graphComponentState !== "componentWillMount") {
+      if (distribution && paramSpace) {
+        const { discrete, log, traces } = distribution
+        plotly
+          .react(domId, traces, {
+            template: colorThemeUsed,
+            margin: { l: 50, t: 20, r: 30, b: 0 },
+            xaxis: {
+              title: log ? `log10(${paramSpace.name})` : paramSpace.name,
+              type: discrete ? "category" : "linear",
+              automargin: true,
+            },
+            yaxis: {
+              title: discrete ? "Proportion" : "Density",
+              rangemode: "tozero",
+              automargin: true,
+            },
+            legend: { orientation: "h", y: 1.15 },
+            showlegend: true,
+          })
+          .then(notifyGraphDidRender)
+        return
+      }
       plotSlice(
         trials,
         selectedObjective,
         selectedParamTarget,
-        searchSpace.find((s) => s.name === selectedParamTarget?.key) || null,
+        paramSpace ?? null,
         logYScale,
         colorThemeUsed
       )?.then(notifyGraphDidRender)
@@ -74,7 +131,8 @@ export const PlotSlice: FC<{
   }, [
     trials,
     selectedObjective,
-    searchSpace,
+    paramSpace,
+    distribution,
     selectedParamTarget,
     logYScale,
     colorThemeUsed,
@@ -145,22 +203,57 @@ export const PlotSlice: FC<{
             </Select>
           </FormControl>
         )}
-        <FormControl component="fieldset">
-          <FormLabel component="legend">Log y scale:</FormLabel>
-          <Switch
-            checked={logYScale}
-            onChange={handleLogYScaleChange}
-            value="enable"
+        {objectiveId !== null && paramSpace && (
+          <FormControlLabel
+            control={
+              <Switch
+                checked={showDistribution}
+                onChange={(_, checked) => setShowDistribution(checked)}
+              />
+            }
+            label="Parameter distribution"
           />
-        </FormControl>
-        <FormControl component="fieldset">
-          <FormLabel component="legend">Filter out pruned trials:</FormLabel>
-          <Switch
-            checked={filterPrunedTrials}
-            onChange={handleFilterPrunedTrialsChange}
-            value="enable"
-          />
-        </FormControl>
+        )}
+        {distribution ? (
+          <FormControl component="fieldset">
+            <FormLabel component="legend">Top {topPercent}%</FormLabel>
+            <TopPercentSlider percent={topPercent} onCommit={setTopPercent} />
+            <Typography variant="body2">
+              Completed, feasible trials only. Ties included.
+            </Typography>
+            <Typography variant="body2" aria-live="polite">
+              With this parameter: {distribution.observed}/
+              {distribution.eligible} overall, {distribution.observedTop}/
+              {distribution.selected} in the top group.{" "}
+              {distribution.eligible === 0
+                ? "No eligible trials."
+                : distribution.observedTop === 0
+                  ? "No top trials contain this parameter."
+                  : distribution.note}
+            </Typography>
+          </FormControl>
+        ) : (
+          <>
+            <FormControl component="fieldset">
+              <FormLabel component="legend">Log y scale:</FormLabel>
+              <Switch
+                checked={logYScale}
+                onChange={handleLogYScaleChange}
+                value="enable"
+              />
+            </FormControl>
+            <FormControl component="fieldset">
+              <FormLabel component="legend">
+                Filter out pruned trials:
+              </FormLabel>
+              <Switch
+                checked={filterPrunedTrials}
+                onChange={handleFilterPrunedTrialsChange}
+                value="enable"
+              />
+            </FormControl>
+          </>
+        )}
       </Grid>
       <Grid item xs={9}>
         <GraphContainer
