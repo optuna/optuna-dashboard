@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import base64
+import gzip
 import json
 import tempfile
 from unittest.mock import MagicMock
@@ -139,20 +140,21 @@ def test_successful_study_artifact_retrieval() -> None:
     study = optuna.create_study(storage=storage)
     with tempfile.TemporaryDirectory() as tmpdir:
         artifact_store = FileSystemArtifactStore(tmpdir)
-        with tempfile.NamedTemporaryFile() as f:
-            f.write(b"dummy_content")
+        with tempfile.NamedTemporaryFile(suffix=".txt.gz") as f:
+            f.write(gzip.compress(b"dummy_content"))
             f.flush()
             artifact_id = upload_artifact(
                 study_or_trial=study, file_path=f.name, artifact_store=artifact_store
             )
         app = create_app(storage, artifact_store)
-        status, _, body = send_request(
+        status, headers, body = send_request(
             app,
             f"/artifacts/{study._study_id}/{artifact_id}",
             "GET",
         )
         assert status == 200
-        assert body == b"dummy_content"
+        assert dict(headers)["Content-Encoding"] == "gzip"
+        assert gzip.decompress(body) == b"dummy_content"
 
 
 def test_trial_artifact_store_none() -> None:
@@ -187,20 +189,21 @@ def test_successful_trial_artifact_retrieval() -> None:
     trial = study.ask()
     with tempfile.TemporaryDirectory() as tmpdir:
         artifact_store = FileSystemArtifactStore(tmpdir)
-        with tempfile.NamedTemporaryFile() as f:
-            f.write(b"dummy_content")
+        with tempfile.NamedTemporaryFile(suffix=".txt.gz") as f:
+            f.write(gzip.compress(b"dummy_content"))
             f.flush()
             artifact_id = upload_artifact(
                 study_or_trial=trial, file_path=f.name, artifact_store=artifact_store
             )
         app = create_app(storage, artifact_store)
-        status, _, body = send_request(
+        status, headers, body = send_request(
             app,
             f"/artifacts/{study._study_id}/{trial._trial_id}/{artifact_id}",
             "GET",
         )
         assert status == 200
-        assert body == b"dummy_content"
+        assert dict(headers)["Content-Encoding"] == "gzip"
+        assert gzip.decompress(body) == b"dummy_content"
 
 
 DUMMY_DATA_URL = (
