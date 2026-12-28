@@ -73,6 +73,24 @@ def get_artifact_path(
     return f"/artifacts/{study_id}/{trial_id}/{artifact_id}"
 
 
+def _create_artifact_response_headers(artifact_meta: ArtifactMeta) -> dict[str, str]:
+    headers = {
+        "Content-Type": artifact_meta["mimetype"],
+        # Artifacts are user-provided files, and their mimetype may be an active content such as
+        # HTML or SVG. Sandbox them so that scripts never run on the dashboard's origin when an
+        # artifact URL is opened directly. This does not affect artifacts embedded via <img>,
+        # <video> and <audio>, or downloaded from the dashboard.
+        "Content-Security-Policy": "sandbox",
+        "X-Content-Type-Options": "nosniff",
+        # CORS Headers
+        "Access-Control-Allow-Origin": "*",
+    }
+    encoding = artifact_meta.get("encoding")
+    if encoding:
+        headers["Content-Encodings"] = encoding
+    return headers
+
+
 def register_artifact_route(
     app: Bottle, storage: BaseStorage, artifact_store: ArtifactStore | None
 ) -> None:
@@ -85,14 +103,7 @@ def register_artifact_route(
         if artifact_dict is None:
             response.status = 404
             return b"Not Found"
-        headers = {"Content-Type": artifact_dict["mimetype"]}
-        encoding = artifact_dict.get("encoding")
-        if encoding:
-            headers["Content-Encodings"] = encoding
-
-        # CORS Headers
-        headers["Access-Control-Allow-Origin"] = "*"
-
+        headers = _create_artifact_response_headers(artifact_dict)
         fp = artifact_store.open_reader(artifact_id)
         return HTTPResponse(fp, headers=headers)
 
@@ -109,14 +120,7 @@ def register_artifact_route(
         if artifact_dict is None:
             response.status = 404
             return b"Not Found"
-        headers = {"Content-Type": artifact_dict["mimetype"]}
-        encoding = artifact_dict.get("encoding")
-        if encoding:
-            headers["Content-Encodings"] = encoding
-
-        # CORS Headers
-        headers["Access-Control-Allow-Origin"] = "*"
-
+        headers = _create_artifact_response_headers(artifact_dict)
         fp = artifact_store.open_reader(artifact_id)
         return HTTPResponse(fp, headers=headers)
 
