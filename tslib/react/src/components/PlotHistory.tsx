@@ -29,6 +29,7 @@ import { DarkColorTemplates } from "./PlotlyColorTemplates"
 const plotDomId = "plot-history"
 
 interface HistoryPlotInfo {
+  study_id: number
   study_name: string
   trials: Optuna.Trial[]
   directions: Optuna.StudyDirection[]
@@ -82,6 +83,7 @@ export const PlotHistory: FC<{
 
   const historyPlotInfos = studies.map((study, index) => {
     const h: HistoryPlotInfo = {
+      study_id: study.id,
       study_name: study.name,
       trials: trials[index],
       directions: study.directions,
@@ -134,27 +136,9 @@ export const PlotHistory: FC<{
       ) {
         // @ts-ignore
         element.on("plotly_click", (data) => {
-          if (data.points[0].data.mode !== "lines") {
-            let studyId = 1
-            if (data.points[0].data.name.includes("Infeasible Trial of")) {
-              const studyInfo: { id: number; name: string }[] = []
-              for (const study of studies) {
-                studyInfo.push({ id: study.id, name: study.name })
-              }
-              const dataPointStudyName = data.points[0].data.name.replace(
-                "Infeasible Trial of ",
-                ""
-              )
-              const targetId = studyInfo.find(
-                (s) => s.name === dataPointStudyName
-              )?.id
-              if (targetId !== undefined) {
-                studyId = targetId
-              }
-            } else {
-              studyId = studies[Math.floor(data.points[0].curveNumber / 2)].id
-            }
-            const trialNumber = data.points[0].x
+          const point = data.points[0]
+          if (point?.data.mode === "markers") {
+            const [studyId, trialNumber] = point.customdata
             router(linkURL(studyId, trialNumber))
           }
         })
@@ -376,6 +360,7 @@ const plotHistory = (
       },
       mode: "markers",
       type: "scatter",
+      customdata: feasibleTrials.map((t) => [h.study_id, t.number]),
       text: feasibleTrials.map((t) => makeHovertext(t)),
       hovertemplate: hovertemplate,
     })
@@ -447,6 +432,7 @@ const plotHistory = (
       },
       mode: "markers",
       type: "scatter",
+      customdata: infeasibleTrials.map((t) => [h.study_id, t.number]),
       text: infeasibleTrials.map((t) => makeHovertext(t)),
       hovertemplate: "%{text}<extra>Infeasible Trial</extra>",
       showlegend: false,
@@ -467,6 +453,7 @@ const plotHistory = (
       },
       mode: "markers",
       type: "scatter",
+      customdata: unselectedTrials.map((t) => [h.study_id, t.number]),
       text: unselectedTrials.map((t) => makeHovertext(t)),
       hovertemplate: "%{text}<extra>Unselected Trial</extra>",
       showlegend: false,
