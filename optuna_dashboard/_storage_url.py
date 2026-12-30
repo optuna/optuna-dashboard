@@ -80,7 +80,7 @@ def _has_sqlite_header(storage_url: str) -> bool:
 
 
 def guess_storage_from_url(storage_url: str) -> BaseStorage:
-    if storage_url.startswith("redis"):
+    if storage_url.startswith(("redis://", "rediss://")):
         return get_journal_redis_storage(storage_url)
 
     if os.path.isfile(storage_url):
