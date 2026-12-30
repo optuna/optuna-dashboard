@@ -11,7 +11,8 @@ import FormControlLabel from "@mui/material/FormControlLabel"
 import Grid from "@mui/material/Grid"
 import { DataGrid } from "@optuna/react"
 import * as Optuna from "@optuna/types"
-import { FC, useState } from "react"
+import { atom, useAtom } from "jotai"
+import { FC } from "react"
 import { Trial } from "ts/types/optuna"
 import {
   useStudyDetailValue,
@@ -30,21 +31,32 @@ import { UserDefinedPlot } from "./UserDefinedPlot"
 import { ColumnDef, createColumnHelper } from "@tanstack/react-table"
 import { useArtifactIsAvailable } from "../hooks/useAPIMeta"
 
+const defaultHistoryOptions = { logScale: false, includePruned: true }
+const historyOptionsByStudy = atom<
+  Record<number, typeof defaultHistoryOptions>
+>({})
+
 export const StudyHistory: FC<{ studyId: number }> = ({ studyId }) => {
   const theme = useTheme()
   const directions = useStudyDirections(studyId)
   const studySummary = useStudySummaryValue(studyId)
   const studyDetail = useStudyDetailValue(studyId)
-  const [logScale, setLogScale] = useState<boolean>(false)
-  const [includePruned, setIncludePruned] = useState<boolean>(true)
+  const [historyOptions, setHistoryOptions] = useAtom(historyOptionsByStudy)
+  const { logScale, includePruned } =
+    historyOptions[studyId] ?? defaultHistoryOptions
   const artifactEnabled = useArtifactIsAvailable()
 
-  const handleLogScaleChange = () => {
-    setLogScale(!logScale)
-  }
-
-  const handleIncludePrunedChange = () => {
-    setIncludePruned(!includePruned)
+  const setHistoryOption = (
+    option: keyof typeof defaultHistoryOptions,
+    checked: boolean
+  ) => {
+    setHistoryOptions((current) => ({
+      ...current,
+      [studyId]: {
+        ...(current[studyId] ?? defaultHistoryOptions),
+        [option]: checked,
+      },
+    }))
   }
 
   const userAttrs = studySummary?.user_attrs || studyDetail?.user_attrs || []
@@ -81,7 +93,7 @@ export const StudyHistory: FC<{ studyId: number }> = ({ studyId }) => {
           control={
             <Switch
               checked={logScale}
-              onChange={handleLogScaleChange}
+              onChange={(_, checked) => setHistoryOption("logScale", checked)}
               value="enable"
             />
           }
@@ -95,7 +107,9 @@ export const StudyHistory: FC<{ studyId: number }> = ({ studyId }) => {
                   ? studyDetail.has_intermediate_values && includePruned
                   : false
               }
-              onChange={handleIncludePrunedChange}
+              onChange={(_, checked) =>
+                setHistoryOption("includePruned", checked)
+              }
               disabled={!studyDetail?.has_intermediate_values}
               value="enable"
             />
