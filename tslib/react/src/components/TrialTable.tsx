@@ -96,22 +96,14 @@ export const TrialTable: FC<{
       )
     )
   }
-  const isDynamicSpace =
-    study.union_search_space.length !== study.intersection_search_space.length
-
   if (study.union_search_space != null) {
     for (const s of study.union_search_space) {
-      const sortable = s.distribution.type !== "CategoricalDistribution"
-      const filterChoices: (string | null)[] | undefined =
-        s.distribution.type === "CategoricalDistribution"
-          ? s.distribution.choices.map((c) => c?.value ?? "null")
-          : undefined
-      const hasMissingValue = trials.some(
-        (t) => !t.params.some((p) => p.name === s.name)
-      )
-      if (filterChoices !== undefined && isDynamicSpace && hasMissingValue) {
-        filterChoices.push(null)
-      }
+      const { distribution } = s
+      const sortable = distribution.type !== "CategoricalDistribution"
+      const filterable =
+        !sortable ||
+        distribution.type === "IntDistribution" ||
+        (distribution.type === "FloatDistribution" && distribution.step != null)
       columns.push(
         columnHelper.accessor(
           (row) => {
@@ -145,7 +137,7 @@ export const TrialTable: FC<{
                 numeric: true,
               })
             },
-            enableColumnFilter: filterChoices !== undefined,
+            enableColumnFilter: filterable,
             filterFn: multiValueFilter,
           }
         )
